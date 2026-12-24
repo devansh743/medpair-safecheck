@@ -1,0 +1,4 @@
+@import "tailwindcss";
+body { font-family: "Atkinson Hyperlegible", Verdana, sans-serif; background:#f3f6f5; color:#14302e; }
+.field { width:100%; border:1px solid #9db5b2; background:#fff; border-radius:6px; padding:.6rem .75rem; }
+h2 { font-weight:700; font-size:1.125rem; margin-bottom:.5rem; }
