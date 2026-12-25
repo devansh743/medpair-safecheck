@@ -14,7 +14,7 @@
 </div>
 
 > [!WARNING]
-> **Not for medical use.** This project is a software prototype, not medical advice or a diagnosis. Its starter dataset is unreviewed and may be incomplete or incorrect; doses are not checked. Never use its results to start, stop, or change treatment. Ask a licensed pharmacist or clinician about medication decisions.
+> **Not for medical use.** This project is a software prototype, not medical advice or a diagnosis. Its interaction and patient-safety rules are unreviewed and may be incomplete or incorrect; doses are not checked. Catalog compositions are for medicine identification and must be verified against the package. Never use results to start, stop, or change treatment. Ask a licensed pharmacist or clinician about medication decisions.
 
 ---
 
@@ -28,7 +28,7 @@
 | **Patient context** | View dataset flags for age group, pregnancy, breastfeeding, kidney, and liver cautions. |
 | **Uncertain matches** | Unrecognized or externally resolved names are not treated as confirmed safe. |
 
-The rule engine is deterministic. RxNorm is used only for optional US medicine-name lookup; it does not supply interaction or safety rules.
+The rule engine is deterministic. The catalog includes a U.S. RxNorm Prescribable Content snapshot and uses the RxNorm API only as an optional name-lookup fallback; neither source provides interaction or patient-safety rules.
 
 ## How it fits together
 
@@ -37,7 +37,7 @@ flowchart LR
     U[You] --> W[React + Vite]
     W -->|/api| A[FastAPI]
     A --> R[Deterministic rule engine]
-    R --> D[(SQLite starter data)]
+    R --> D[(SQLite catalog and rules)]
     R -. optional name lookup .-> X[RxNorm]
     F[openFDA ingestion] --> Q[Human review queue]
 ```
@@ -113,8 +113,11 @@ npm run build
 
 ## Data notes
 
-- The starter catalog and rules live in [`backend/app/seed.py`](backend/app/seed.py).
-- The app uses SQLite by default and **drops and reseeds its tables at every startup**. Do not connect it to a database with data you need to keep.
+- The starter safety rules live in [`backend/app/seed.py`](backend/app/seed.py). They are not clinically validated.
+- The medicine-name catalog includes 1,504 Indian brands from [MedicineNutri's brand-composition dataset](https://medicinenutri.com/data/), licensed CC BY 4.0. The CSV is included at [`backend/medicinenutri-brand-compositions.csv`](backend/medicinenutri-brand-compositions.csv); credit: Medicine compositions from [medicinenutri.com](https://medicinenutri.com/) (Satya Babu), CC BY 4.0.
+- The catalog also includes 20,265 U.S. clinical and branded drug concepts (SCD/SBD) from the NLM RxNorm Current Prescribable Content release of December 7, 2026. Its bundled snapshot is derived from the pinned [datasets/rxnorm](https://github.com/datasets/rxnorm/tree/2ebf6dfe0c70caebd674adf076bd87c318cfb81d) mirror of NLM's public-domain subset. Credit: U.S. National Library of Medicine, RxNorm Current Prescribable Content; NLM does not endorse this application. This is not a complete global or veterinary catalog.
+- Searchable products with ambiguous compositions are included but marked with an unverified composition. Newly imported ingredients have unknown safety flags; the catalog does not provide or imply interaction safety.
+- The app uses SQLite by default and seeds missing records at startup without dropping existing tables or data.
 - PostgreSQL can be selected with `DATABASE_URL`, for example: `postgresql+psycopg://user:password@localhost/medpair`.
 - RxNorm lookups require internet access. Offline or unresolved names remain unrecognized.
 

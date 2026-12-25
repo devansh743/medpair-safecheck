@@ -9,7 +9,7 @@ class Base(DeclarativeBase): pass
 
 class Ingredient(Base):
     __tablename__ = "ingredients"
-    name: Mapped[str] = mapped_column(String(80), primary_key=True)
+    name: Mapped[str] = mapped_column(String(255), primary_key=True)
     drug_class: Mapped[str] = mapped_column(String(80))
     food: Mapped[str] = mapped_column(String(300))
     flags: Mapped[str] = mapped_column(String(10))
@@ -17,7 +17,7 @@ class Ingredient(Base):
 class Product(Base):
     __tablename__ = "products"
     id: Mapped[str] = mapped_column(String(80), primary_key=True)
-    name: Mapped[str] = mapped_column(String(80))
+    name: Mapped[str] = mapped_column(String(2500))
     ingredients: Mapped[list] = mapped_column(JSON)
 
 class Interaction(Base):

@@ -22,7 +22,14 @@ def search(q, limit=8):
     hits = process.extract(q, items.keys(), scorer=fuzz.WRatio, processor=utils.default_process, limit=limit, score_cutoff=60)
     out = [dict(id=items[n].id,name=n,ingredients=items[n].ingredients,score=round(sc)) for n,sc,_ in hits]
     extra = None if any(clean(n)==clean(q) for n in items) else lookup(clean(q))
-    if extra: out.insert(0,dict(id=extra.id,name=extra.name,ingredients=extra.ingredients,score=100))
+    if extra:
+        out.append(dict(
+            id=extra.id,
+            name=extra.name,
+            ingredients=extra.ingredients,
+            score=100,
+            match_type="name_only",
+        ))
     return out
 
 def resolve(text):
@@ -65,6 +72,10 @@ def check(names, profile):
       pregnant=["t1","t2","t3"],breastfeeding=["lactation"],elderly=["elderly"]).items()}
     results = [r["severity"] for r in duplicates+interactions] + [p["status"] for p in patient]
     external = [p for _,p in found if getattr(p,"external",False)]
+    external_matches = [
+        dict(input=name,name=product.name,ingredients=product.ingredients)
+        for name,product in found if getattr(product,"external",False)
+    ]
     if unresolved or external or len(found)<2: results.append("UNKNOWN")
     verdict = worst(results)
     lead = dict(SAFE="No problem found in this starter dataset.",CAUTION="Take care: check the points below before combining.",
@@ -72,5 +83,6 @@ def check(names, profile):
     return dict(verdict=verdict,summary=" ".join([lead]+[f"{p.name} was identified from US names (RxNorm) as {' + '.join(p.ingredients)}. Check this matches your pack." for p in external]+[r["message"] for r in interactions if r["severity"]!="SAFE"]),
       duplicates=duplicates,interactions=interactions,spacing=spacing,food_guidance={i:info[i].food for i in used},
       patient=patient,who_can_consume=who,unresolved=unresolved,normalized_ingredients_checked=used,
+      external_matches=external_matches,
       questions=["Is each medicine and dose right for me?","What times of day should I take each one?","What side effects mean I should get help?"],
       disclaimer="Not medical advice or a diagnosis. Unreviewed starter data; doses are not checked.")

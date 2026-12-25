@@ -1,8 +1,11 @@
-"""STARTER DATA - NOT CLINICALLY VERIFIED. A pharmacist must review every row."""
+"""STARTER DATA - NOT CLINICALLY VERIFIED. A pharmacist must review every safety rule."""
+from hashlib import sha256
+from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session
 from .db import Base, Ingredient, Interaction, Product, engine
+from .catalog import catalog_products, rxnorm_catalog_products
 
-VERSION, AS_OF = "0.1.0-unreviewed", "2026-12-24"
+VERSION, AS_OF = "0.3.0-catalog-rxnorm", "2026-12-24"
 # flags: infant, child, adult, elderly, T1, T2, T3, lactation, kidney, liver
 # S=no specific concern, C=caution, A=avoid, U=unknown
 INGREDIENTS = [
@@ -63,10 +66,69 @@ for other in ("ibuprofen","cetirizine","amoxicillin"):
     rule("paracetamol",other,"SAFE","No clinically significant interaction expected at label doses.")
 
 def seed():
-    Base.metadata.drop_all(engine); Base.metadata.create_all(engine)
+    Base.metadata.create_all(engine)
+    if engine.dialect.name == "postgresql":
+        lengths = {"products": 2500, "ingredients": 255}
+        columns = {
+            table: {column["name"]: column for column in inspect(engine).get_columns(table)}
+            for table in lengths
+        }
+        with engine.begin() as connection:
+            for table, length in lengths.items():
+                current = columns[table]["name"]["type"].length
+                if current is not None and current < length:
+                    connection.execute(text(
+                        f"ALTER TABLE {table} ALTER COLUMN name TYPE VARCHAR({length})"
+                    ))
+
     with Session(engine) as s:
+        product_ids = set(s.scalars(select(Product.id)))
+        ingredient_names = set(s.scalars(select(Ingredient.name)))
         for n,c,f,g in INGREDIENTS:
-            s.add(Ingredient(name=n,drug_class=c,food=f,flags=g))
-        for name,ings in {**{i[0].title():[i[0]] for i in INGREDIENTS},**BRANDS}.items():
-            s.add(Product(id=name.lower().replace(" ","-"),name=name,ingredients=ings))
-        s.add_all(Interaction(**r) for r in RULES); s.commit()
+            if n not in ingredient_names:
+                s.add(Ingredient(name=n,drug_class=c,food=f,flags=g))
+                ingredient_names.add(n)
+        starter_products = {**{i[0].title():[i[0]] for i in INGREDIENTS},**BRANDS}
+        starter_ids = {name.lower().replace(" ","-") for name in starter_products}
+        for name,ings in starter_products.items():
+            product_id = name.lower().replace(" ","-")
+            if product_id not in product_ids:
+                s.add(Product(id=product_id,name=name,ingredients=ings))
+                product_ids.add(product_id)
+
+        for product_id,name,ingredients in catalog_products():
+            for ingredient in ingredients:
+                if ingredient not in ingredient_names:
+                    s.add(Ingredient(
+                        name=ingredient,
+                        drug_class=f"unclassified-{sha256(ingredient.encode()).hexdigest()[:12]}",
+                        food="No verified guidance available.",
+                        flags="U"*10,
+                    ))
+                    ingredient_names.add(ingredient)
+            product = s.get(Product,product_id)
+            if product is None:
+                s.add(Product(id=product_id,name=name,ingredients=ingredients))
+                product_ids.add(product_id)
+            elif product_id not in starter_ids:
+                product.name = name
+                product.ingredients = ingredients
+
+        for product_id,name,ingredients in rxnorm_catalog_products():
+            for ingredient in ingredients:
+                if ingredient not in ingredient_names:
+                    s.add(Ingredient(
+                        name=ingredient,
+                        drug_class=f"unclassified-{sha256(ingredient.encode()).hexdigest()[:12]}",
+                        food="No verified guidance available.",
+                        flags="U"*10,
+                    ))
+                    ingredient_names.add(ingredient)
+            if product_id not in product_ids:
+                s.add(Product(id=product_id,name=name,ingredients=ingredients))
+                product_ids.add(product_id)
+
+        for rule in RULES:
+            if s.get(Interaction,(rule["a"],rule["b"])) is None:
+                s.add(Interaction(**rule))
+        s.commit()

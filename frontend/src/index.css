@@ -217,6 +217,15 @@ select:focus-visible {
   font-weight: 700;
 }
 
+.required-label {
+  margin-left: 8px;
+  color: #8b5f11;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
 .field {
   width: 100%;
   min-height: 43px;
@@ -243,20 +252,87 @@ select:focus-visible {
   position: relative;
 }
 
-.suggestion-list {
+.medicine-input-wrap {
+  position: relative;
+}
+
+.medicine-search-icon {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  z-index: 1;
+  color: #81939a;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.medicine-input {
+  padding-right: 40px;
+  padding-left: 38px;
+}
+
+.medicine-input-wrap:focus-within .medicine-search-icon {
+  color: var(--teal);
+}
+
+.selection-indicator {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: 50%;
+  background: #e9f6f0;
+  color: #287253;
+  transform: translateY(-50%);
+}
+
+.medicine-help {
+  margin: 6px 0 0;
+  color: #70818a;
+  font-size: 0.74rem;
+  line-height: 1.4;
+}
+
+.suggestion-panel {
   position: absolute;
   z-index: 20;
   top: calc(100% + 6px);
   right: 0;
   left: 0;
-  max-height: 280px;
-  overflow-y: auto;
-  margin: 0;
-  padding: 5px;
+  overflow: hidden;
   border: 1px solid #d4e0e4;
   border-radius: 11px;
   background: #fff;
   box-shadow: 0 14px 28px rgba(24, 49, 59, 0.14);
+}
+
+.suggestion-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  padding: 9px 12px;
+  border-bottom: 1px solid #edf1f2;
+  color: #415b65;
+  font-size: 0.73rem;
+  font-weight: 700;
+}
+
+.suggestion-heading span {
+  color: #788a91;
+  font-size: 0.69rem;
+  font-weight: 500;
+  text-align: right;
+}
+
+.suggestion-list {
+  max-height: 300px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 5px;
   list-style: none;
 }
 
@@ -267,15 +343,17 @@ select:focus-visible {
   justify-content: space-between;
   gap: 12px;
   padding: 10px 11px;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: 7px;
   background: transparent;
   color: var(--ink);
   text-align: left;
+  cursor: pointer;
 }
 
 .suggestion-option:hover,
-.suggestion-option:focus-visible {
+.suggestion-option.is-active {
+  border-color: #d7e9e6;
   background: #eff8f7;
 }
 
@@ -297,10 +375,43 @@ select:focus-visible {
   white-space: nowrap;
 }
 
+.suggestion-copy > span b {
+  color: #536a74;
+  font-weight: 700;
+}
+
 .suggestion-action {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
   color: var(--teal-dark);
   font-size: 0.75rem;
   font-weight: 700;
+}
+
+.search-feedback {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 8px 0 0;
+  color: #60747d;
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.search-feedback svg {
+  flex: 0 0 auto;
+  color: var(--teal);
+  animation: spin 1s linear infinite;
+}
+
+.search-feedback-error {
+  color: #9b4138;
+}
+
+.search-feedback-error svg {
+  color: #9b4138;
 }
 
 .icon-button {
@@ -361,17 +472,40 @@ select:focus-visible {
 }
 
 .context-fieldset legend span {
-  margin-left: 5px;
-  color: #85959c;
-  font-size: 0.73rem;
-  font-weight: 500;
+  margin-left: 6px;
+  padding: 3px 7px;
+  border: 1px solid #dce5e8;
+  border-radius: 999px;
+  background: #f4f7f8;
+  color: #677a82;
+  font-size: 0.66rem;
+  font-weight: 600;
+  vertical-align: 1px;
 }
 
 .field-help {
-  margin: -10px 0 0;
+  margin: 0;
   color: var(--muted);
   font-size: 0.77rem;
   line-height: 1.4;
+}
+
+.context-fieldset > .field-help {
+  margin-top: -10px;
+}
+
+.age-context {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.age-context legend {
+  margin-bottom: 7px;
+  color: #334e59;
+  font-size: 0.82rem;
+  font-weight: 700;
 }
 
 .context-control {
@@ -386,14 +520,20 @@ select:focus-visible {
 }
 
 .age-option {
-  min-height: 37px;
-  padding: 7px 8px;
+  display: flex;
+  min-width: 0;
+  min-height: 39px;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
   border: 1px solid #d1dde1;
   border-radius: 8px;
   background: #fff;
   color: #415a64;
   font-size: 0.8rem;
   font-weight: 600;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease, box-shadow 120ms ease;
 }
 
 .age-option:hover {
@@ -407,25 +547,97 @@ select:focus-visible {
   box-shadow: inset 0 0 0 1px var(--teal);
 }
 
+.age-option input {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  margin: 0;
+  accent-color: var(--teal);
+}
+
+.age-option:focus-within {
+  outline: 3px solid rgba(8, 124, 120, 0.2);
+  outline-offset: 2px;
+}
+
+.context-control > .field-help {
+  margin-top: -2px;
+}
+
 .checkbox-list {
   display: grid;
-  gap: 10px;
-  padding-top: 2px;
+  gap: 8px;
+  padding-top: 3px;
 }
 
 .checkbox-option {
   display: flex;
-  align-items: center;
-  gap: 9px;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 11px;
+  border: 1px solid #e0e8eb;
+  border-radius: 9px;
+  background: #fff;
   color: #435b65;
-  font-size: 0.82rem;
   cursor: pointer;
 }
 
+.checkbox-option:hover {
+  border-color: #c7d9dc;
+  background: #fcfefe;
+}
+
 .checkbox-option input {
-  width: 16px;
-  height: 16px;
+  width: 17px;
+  height: 17px;
+  flex: 0 0 auto;
+  margin: 2px 0 0;
   accent-color: var(--teal);
+}
+
+.checkbox-copy {
+  display: grid;
+  gap: 3px;
+}
+
+.checkbox-copy strong {
+  color: #3d5661;
+  font-size: 0.78rem;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.checkbox-copy small {
+  color: #71828a;
+  font-size: 0.72rem;
+  line-height: 1.35;
+}
+
+.medicine-group-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 3px 0 -7px;
+}
+
+.medicine-group-heading h3 {
+  margin: 0;
+  color: #294650;
+  font-size: 0.89rem;
+}
+
+.medicine-group-heading p {
+  margin: 3px 0 0;
+  color: #70818a;
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.medicine-group-heading > span {
+  flex: 0 0 auto;
+  color: #70818a;
+  font-size: 0.7rem;
 }
 
 .privacy-note {
@@ -618,6 +830,51 @@ select:focus-visible {
   font-size: 0.9rem;
   font-weight: 600;
   line-height: 1.55;
+}
+
+.verdict-unknown .verdict-summary {
+  color: #344c58;
+}
+
+.name-match-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-top: 12px;
+  padding: 11px 12px;
+  border: 1px solid rgba(70, 90, 100, 0.16);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.65);
+  color: #4c636d;
+}
+
+.name-match-note > svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--teal-dark);
+}
+
+.name-match-note .eyebrow {
+  margin-bottom: 5px;
+  color: #526a73;
+  font-size: 0.67rem;
+}
+
+.name-match-note ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 17px;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.name-match-note p:last-child {
+  margin: 6px 0 0;
+  color: #64767e;
+  font-size: 0.73rem;
+  line-height: 1.4;
 }
 
 .verdict-disclaimer {

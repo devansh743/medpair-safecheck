@@ -16,7 +16,7 @@ class Profile(BaseModel):
     liver_caution: bool = False
 
 class CheckRequest(BaseModel):
-    primary: str = Field(min_length=1,max_length=80)
+    primary: str = Field(min_length=1,max_length=2500)
     co_medications: list[str] = Field(min_length=1,max_length=10)
     patient: Profile
 
@@ -35,7 +35,7 @@ app = FastAPI(title="MedPair SafeCheck", lifespan=lifespan)
 def health(): return dict(status="ok",dataset_version=VERSION,clinically_reviewed=False)
 
 @app.get("/api/drugs/search")
-def drug_search(q: str = Query(min_length=2,max_length=80)): return rules.search(q)
+def drug_search(q: str = Query(min_length=2,max_length=2500)): return rules.search(q)
 
 @app.get("/api/drugs/{drug_id}")
 def drug(drug_id: str):

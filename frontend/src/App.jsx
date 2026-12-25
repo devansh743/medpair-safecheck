@@ -1,24 +1,31 @@
 import { useEffect, useId, useState } from "react";
 import {
   ShieldCheck, TriangleAlert, OctagonX, CircleHelp, Plus, X, Loader2,
-  Pill, Users, Utensils, Clock3, Stethoscope, Info,
+  Pill, Users, Utensils, Clock3, Stethoscope, Info, Search, Check,
 } from "lucide-react";
 
 const LEVEL = {
-  SAFE: ["No problem found", ShieldCheck, "safe"],
+  SAFE: ["No caution flagged", ShieldCheck, "safe"],
   CAUTION: ["Caution", TriangleAlert, "caution"],
   AVOID: ["Avoid", OctagonX, "avoid"],
   UNKNOWN: ["Unknown", CircleHelp, "unknown"],
+};
+
+const RESULT_COPY = {
+  SAFE: "No caution or avoid flag was found in this limited dataset. This does not confirm that the combination is safe.",
+  CAUTION: "The dataset returned one or more caution flags. Review the findings with a pharmacist or clinician.",
+  AVOID: "The dataset returned an avoid flag. Review the findings with a pharmacist or clinician; do not use this prototype to make treatment decisions.",
+  UNKNOWN: "The available data cannot confirm this combination. Review the unknown findings with a pharmacist or clinician.",
 };
 
 const GROUP = {
   infant: "Infant",
   child: "Child",
   adult: "Adult",
-  elderly: "Senior",
-  t1: "Pregnancy, 1st trimester",
-  t2: "Pregnancy, 2nd trimester",
-  t3: "Pregnancy, 3rd trimester",
+  elderly: "Older adult",
+  t1: "Pregnancy, first trimester",
+  t2: "Pregnancy, second trimester",
+  t3: "Pregnancy, third trimester",
   lactation: "Breastfeeding",
   kidney: "Kidney caution",
   liver: "Liver caution",
@@ -50,27 +57,86 @@ function SectionTitle({ icon: Icon, title, description }) {
   );
 }
 
-function DrugInput({ label, value, onChange, onRemove }) {
+function DrugInput({ label, value, onChange, onRemove, required = false }) {
   const [hits, setHits] = useState([]);
   const [open, setOpen] = useState(false);
+  const [searchState, setSearchState] = useState("idle");
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const [selectedValue, setSelectedValue] = useState("");
   const inputId = useId();
   const listId = `${inputId}-suggestions`;
+  const helpId = `${inputId}-help`;
 
   useEffect(() => {
     setHits([]);
-    if (value.trim().length < 2) return undefined;
-    const ctl = new AbortController();
-    fetch(`/api/drugs/search?q=${encodeURIComponent(value)}`, { signal: ctl.signal })
-      .then((r) => (r.ok ? r.json() : []))
-      .then(setHits)
-      .catch(() => {});
-    return () => ctl.abort();
-  }, [value]);
+    setActiveIndex(-1);
+    const query = value.trim();
+    if (!open || query.length < 2 || query === selectedValue) {
+      setSearchState("idle");
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      setSearchState("loading");
+      fetch(`/api/drugs/search?q=${encodeURIComponent(query)}`, { signal: controller.signal })
+        .then((response) => {
+          if (!response.ok) throw new Error("Medicine search failed");
+          return response.json();
+        })
+        .then((results) => {
+          if (!Array.isArray(results)) throw new Error("Medicine search returned an invalid response");
+          setHits(results);
+          setSearchState(results.length > 0 ? "results" : "empty");
+        })
+        .catch((error) => {
+          if (error.name !== "AbortError") setSearchState("error");
+        });
+    }, 180);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [value, open, selectedValue]);
+
+  const selectMedicine = (medicine) => {
+    setSelectedValue(medicine.name);
+    onChange(medicine.name);
+    setHits([]);
+    setSearchState("idle");
+    setActiveIndex(-1);
+    setOpen(false);
+  };
+
+  const handleKeyDown = (event) => {
+    if (event.key === "Escape") {
+      setOpen(false);
+      setActiveIndex(-1);
+      return;
+    }
+    if (!hits.length) return;
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setOpen(true);
+      setActiveIndex((index) => (index + 1) % hits.length);
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setOpen(true);
+      setActiveIndex((index) => (index <= 0 ? hits.length - 1 : index - 1));
+    } else if (event.key === "Enter" && open && activeIndex >= 0) {
+      event.preventDefault();
+      selectMedicine(hits[activeIndex]);
+    }
+  };
 
   return (
     <div className="medicine-field">
       <div className="medicine-label-row">
-        <label className="field-label" htmlFor={inputId}>{label}</label>
+        <label className="field-label" htmlFor={inputId}>
+          {label}
+          {required && <span className="required-label" aria-hidden="true">Required</span>}
+        </label>
         {onRemove && (
           <button type="button" className="icon-button" aria-label={`Remove ${label}`} onClick={onRemove}>
             <X aria-hidden="true" size={16} />
@@ -78,41 +144,90 @@ function DrugInput({ label, value, onChange, onRemove }) {
         )}
       </div>
       <div className="suggestion-anchor">
-        <input
-          id={inputId}
-          className="field"
-          value={value}
-          maxLength={80}
-          autoComplete="off"
-          placeholder="Search a brand or generic name"
-          aria-autocomplete="list"
-          aria-controls={listId}
-          aria-expanded={open && hits.length > 0}
-          onChange={(e) => { onChange(e.target.value); setOpen(true); }}
-          onFocus={() => setOpen(true)}
-          onBlur={() => setOpen(false)}
-        />
+        <div className="medicine-input-wrap">
+          <Search aria-hidden="true" className="medicine-search-icon" size={17} />
+          <input
+            id={inputId}
+            className="field medicine-input"
+            value={value}
+            maxLength={2500}
+            autoComplete="off"
+            placeholder="Search a brand or active ingredient"
+            aria-autocomplete="list"
+            aria-controls={listId}
+            aria-expanded={open && hits.length > 0}
+            aria-activedescendant={open && activeIndex >= 0 ? `${listId}-option-${activeIndex}` : undefined}
+            aria-describedby={helpId}
+            aria-required={required}
+            onChange={(event) => {
+              setSelectedValue("");
+              setActiveIndex(-1);
+              onChange(event.target.value);
+              setOpen(true);
+            }}
+            onKeyDown={handleKeyDown}
+            onFocus={() => setOpen(true)}
+            onBlur={() => { setOpen(false); setActiveIndex(-1); }}
+          />
+          {selectedValue === value && value && (
+            <span className="selection-indicator" aria-hidden="true">
+              <Check aria-hidden="true" size={15} />
+            </span>
+          )}
+        </div>
+        <p className="medicine-help" id={helpId}>
+          Search by brand or active ingredient, then choose the strength and form that match the package.
+        </p>
         {open && hits.length > 0 && (
-          <ul id={listId} className="suggestion-list" role="listbox" aria-label={`${label} suggestions`}>
-            {hits.map((h) => (
-              <li key={h.id} role="presentation">
-                <button
-                  type="button"
-                  className="suggestion-option"
-                  role="option"
-                  aria-selected="false"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => { onChange(h.name); setOpen(false); }}
-                >
-                  <span className="suggestion-copy">
-                    <strong>{h.name}</strong>
-                    <span>{h.ingredients.join(" + ")}</span>
-                  </span>
-                  <span className="suggestion-action">Select</span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <div className="suggestion-panel">
+            <p className="suggestion-heading">Medicine matches <span>Choose the exact product</span></p>
+            <ul id={listId} className="suggestion-list" role="listbox" aria-label={`${label} matches`}>
+              {hits.map((hit, index) => {
+                const ingredients = hit.ingredients || [];
+                const compositionUnverified = ingredients.some((ingredient) =>
+                  ingredient.startsWith("unverified composition:")
+                );
+                const nameOnlyMatch = hit.match_type === "name_only";
+                return (
+                  <li
+                    id={`${listId}-option-${index}`}
+                    key={hit.id}
+                    className={`suggestion-option ${activeIndex === index ? "is-active" : ""}`}
+                    role="option"
+                    aria-selected={activeIndex === index}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onMouseEnter={() => setActiveIndex(index)}
+                    onClick={() => selectMedicine(hit)}
+                  >
+                    <span className="suggestion-copy">
+                      <strong>{hit.name}</strong>
+                      <span>
+                        {nameOnlyMatch
+                          ? "Name match only — verify the exact product and ingredients"
+                          : compositionUnverified
+                          ? "Composition not verified"
+                          : <><b>Active ingredients:</b> {ingredients.join(" + ") || "Not listed"}</>}
+                      </span>
+                    </span>
+                    <span className="suggestion-action">
+                      <Check aria-hidden="true" size={15} /> {nameOnlyMatch ? "Use name" : "Select"}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+        {open && searchState === "loading" && (
+          <p className="search-feedback" role="status"><Loader2 aria-hidden="true" size={15} /> Searching the medicine catalog…</p>
+        )}
+        {open && searchState === "empty" && (
+          <p className="search-feedback" role="status">No catalog matches found. Check the spelling or try the generic name.</p>
+        )}
+        {open && searchState === "error" && (
+          <p className="search-feedback search-feedback-error" role="alert">
+            Catalog search is unavailable. You can still enter a name, but it may not be recognized.
+          </p>
         )}
       </div>
     </div>
@@ -184,12 +299,31 @@ function Result({ data }) {
         <div className="verdict-heading">
           <span className="verdict-icon"><Icon aria-hidden="true" size={25} /></span>
           <div>
-            <p className="eyebrow">Starter dataset result</p>
+            <p className="eyebrow">Prototype dataset result</p>
             <h2>{label}</h2>
           </div>
         </div>
-        <p className="verdict-summary">{data.summary}</p>
-        <p className="verdict-disclaimer"><Info aria-hidden="true" size={15} /> This result is based on unreviewed starter data.</p>
+        <p className="verdict-summary">
+          {RESULT_COPY[data.verdict] || data.summary}
+        </p>
+        {data.external_matches?.length > 0 && (
+          <div className="name-match-note" role="note">
+            <Info aria-hidden="true" size={17} />
+            <div>
+              <p className="eyebrow">Name resolved using RxNorm</p>
+              <ul>
+                {data.external_matches.map((match, index) => (
+                  <li key={`${match.input}-${index}`}>
+                    <strong>{match.input}</strong> matched to <strong>{match.name}</strong>
+                    {" · Active ingredients: "}{match.ingredients.join(" + ")}
+                  </li>
+                ))}
+              </ul>
+              <p>RxNorm provides U.S. medicine names, not safety rules. Confirm the product and ingredients against the package.</p>
+            </div>
+          </div>
+        )}
+        <p className="verdict-disclaimer"><Info aria-hidden="true" size={15} /> Interaction and patient-context data are incomplete and not clinically reviewed.</p>
       </section>
 
       {data.unresolved.length > 0 && (
@@ -308,8 +442,8 @@ function Result({ data }) {
       <section className="result-section">
         <SectionTitle
           icon={Users}
-          title="Population dataset flags"
-          description="Each group is shown on its own, before pair interactions."
+          title="Population-level dataset flags"
+          description="Group-level flags only; these are not individualized recommendations."
         />
         <div className="status-list">
           {groups.map(([key, title]) => (
@@ -413,17 +547,24 @@ export default function App() {
         <section className="input-panel">
           <div className="panel-heading">
             <p className="eyebrow">01 <span>/</span> Enter details</p>
-            <h2>Medicines &amp; context</h2>
-            <p>Add the medicines exactly as shown on their packages.</p>
+            <h2>Medicines &amp; patient context</h2>
+            <p>Use the product name, strength and form shown on each package.</p>
           </div>
 
           <div className="form-content">
-            <DrugInput label="Primary medicine" value={primary} onChange={setPrimary} />
+            <DrugInput label="Medicine to check" value={primary} onChange={setPrimary} required />
+            <div className="medicine-group-heading">
+              <div>
+                <h3>Other medicines</h3>
+                <p>Add at least one other medicine to include in the check.</p>
+              </div>
+              <span>Up to 10</span>
+            </div>
             <div className="medicine-list">
               {others.map((o, i) => (
                 <DrugInput
                   key={o.id}
-                  label={`Other medicine ${i + 1}`}
+                  label={`Co-medication ${i + 1}`}
                   value={o.name}
                   onChange={(name) => setOthers((list) => list.map((x) => (x.id === o.id ? { ...x, name } : x)))}
                   onRemove={others.length > 1 ? () => setOthers((list) => list.filter((x) => x.id !== o.id)) : undefined}
@@ -433,57 +574,79 @@ export default function App() {
 
             {others.length < 10 && (
               <button type="button" className="add-medicine-button" onClick={() => setOthers((list) => [...list, { id: Date.now(), name: "" }])}>
-                <Plus aria-hidden="true" size={17} /> Add another medicine
+                <Plus aria-hidden="true" size={17} /> Add another co-medication
               </button>
             )}
 
             <fieldset className="context-fieldset">
               <legend>Patient context <span>Optional</span></legend>
-              <p className="field-help">Context changes which unreviewed dataset flags are shown.</p>
+              <p className="field-help">Select any relevant details to display the corresponding prototype dataset flags. This is not an individual risk assessment.</p>
 
-              <div className="context-control">
-                <span className="field-label">Age group</span>
+              <fieldset className="context-control age-context">
+                <legend>Age group</legend>
                 <div className="age-options">
                   {["infant", "child", "adult", "elderly"].map((age) => (
-                    <button
-                      type="button"
+                    <label
                       key={age}
-                      aria-pressed={patient.age_group === age}
-                      onClick={() => set("age_group", age)}
                       className={`age-option ${patient.age_group === age ? "is-selected" : ""}`}
                     >
-                      {GROUP[age]}
-                    </button>
+                      <input
+                        type="radio"
+                        name="age-group"
+                        value={age}
+                        checked={patient.age_group === age}
+                        onChange={() => set("age_group", age)}
+                      />
+                      <span>{GROUP[age]}</span>
+                    </label>
                   ))}
                 </div>
-              </div>
+              </fieldset>
 
-              <label className="context-control field-label" htmlFor="pregnancy">
-                Pregnancy
-                <select id="pregnancy" className="field" value={patient.pregnancy} onChange={(e) => set("pregnancy", e.target.value)}>
-                  <option value="none">Not pregnant</option>
-                  <option value="t1">1st trimester</option>
-                  <option value="t2">2nd trimester</option>
-                  <option value="t3">3rd trimester</option>
-                  <option value="unsure">Unsure</option>
+              <div className="context-control">
+                <label className="field-label" htmlFor="pregnancy">Pregnancy status</label>
+                <select
+                  id="pregnancy"
+                  className="field"
+                  value={patient.pregnancy}
+                  aria-describedby="pregnancy-help"
+                  onChange={(event) => set("pregnancy", event.target.value)}
+                >
+                  <option value="none">Not pregnant / not applicable</option>
+                  <option value="t1">First trimester</option>
+                  <option value="t2">Second trimester</option>
+                  <option value="t3">Third trimester</option>
+                  <option value="unsure">Pregnant — trimester unknown</option>
                 </select>
-              </label>
+                <p className="field-help" id="pregnancy-help">
+                  If pregnant or possibly pregnant and unsure of the trimester, select the last option to show flags for all trimesters.
+                </p>
+              </div>
 
               <div className="checkbox-list">
                 {[
-                  ["breastfeeding", "Breastfeeding"],
-                  ["kidney_caution", "Kidney caution"],
-                  ["liver_caution", "Liver caution"],
-                ].map(([key, text]) => (
+                  ["breastfeeding", "Currently breastfeeding", "Include breastfeeding-related dataset flags."],
+                  ["kidney_caution", "Kidney condition or reduced function", "Include kidney-related dataset flags."],
+                  ["liver_caution", "Liver condition or reduced function", "Include liver-related dataset flags."],
+                ].map(([key, text, description]) => (
                   <label className="checkbox-option" key={key}>
-                    <input type="checkbox" checked={patient[key]} onChange={(e) => set(key, e.target.checked)} />
-                    <span>{text}</span>
+                    <input
+                      type="checkbox"
+                      aria-label={text}
+                      aria-describedby={`${key}-help`}
+                      checked={patient[key]}
+                      onChange={(e) => set(key, e.target.checked)}
+                    />
+                    <span className="checkbox-copy">
+                      <strong>{text}</strong>
+                      <small id={`${key}-help`}>{description}</small>
+                    </span>
                   </label>
                 ))}
               </div>
             </fieldset>
 
-            <p className="privacy-note"><Info aria-hidden="true" size={15} /> This demo does not save your entries.</p>
+            <p className="privacy-note"><Info aria-hidden="true" size={15} /> Entries are not saved by this demo.</p>
           </div>
         </section>
 
@@ -493,7 +656,7 @@ export default function App() {
               <p className="eyebrow">02 <span>/</span> Review</p>
               <h2>Combination overview</h2>
             </div>
-            {ready && !current.data && !current.error && <span className="checking-label"><Loader2 aria-hidden="true" size={15} /> Checking</span>}
+            {ready && !current.data && !current.error && <span className="checking-label"><Loader2 aria-hidden="true" size={15} /> Updating</span>}
           </div>
 
           <main className="assessment-body" aria-live="polite">
@@ -501,11 +664,11 @@ export default function App() {
               <div className="empty-state">
                 <span className="empty-icon"><Pill aria-hidden="true" size={24} /></span>
                 <h3>Your overview will appear here</h3>
-                <p>Enter a primary medicine and at least one other medicine to view the starter-dataset results.</p>
+                <p>Select a medicine and at least one co-medication. The overview will update automatically.</p>
               </div>
             )}
             {ready && !current.data && !current.error && (
-              <div className="loading-state"><Loader2 aria-hidden="true" size={20} /> Checking the starter dataset…</div>
+              <div className="loading-state"><Loader2 aria-hidden="true" size={20} /> Updating the overview…</div>
             )}
             {current.error && (
               <div className="error-state" role="alert">

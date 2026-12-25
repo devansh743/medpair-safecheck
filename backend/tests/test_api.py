@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 from app.main import app
@@ -36,3 +37,56 @@ def test_endpoints(client):
     assert client.get("/api/drugs/combiflam").status_code==200
     assert client.get("/api/drugs/nope").status_code==404
     assert client.get("/api/health").json()["status"]=="ok"
+
+def test_imported_brand_has_unknown_safety_data(client):
+    matches = client.get("/api/drugs/search?q=ab-rozu+10").json()
+    assert matches[0]["name"] == "Ab-Rozu 10"
+    assert matches[0]["ingredients"] == ["rosuvastatin"]
+    assert run(client,"Ab-Rozu 10","Paracetamol")["verdict"] == "UNKNOWN"
+
+def test_ambiguous_catalog_composition_stays_unknown(client):
+    matches = client.get("/api/drugs/search?q=a+to+z").json()
+    assert matches[0]["name"] == "A to Z"
+    assert matches[0]["ingredients"] == ["unverified composition: a to z"]
+    assert run(client,"A to Z","Paracetamol")["verdict"] == "UNKNOWN"
+
+def test_rxnorm_catalog_product_is_searchable_and_safety_stays_unknown(client):
+    name = "Fluoroplex 1 % Topical Cream"
+    matches = client.get("/api/drugs/search", params={"q": name}).json()
+    assert matches[0]["id"] == "rxnorm-92752"
+    assert matches[0]["ingredients"] == ["fluorouracil"]
+    details = client.get("/api/drugs/rxnorm-92752").json()
+    assert details["ingredients"][0]["demographics"]["adult"] == "UNKNOWN"
+    assert run(client, name, "Paracetamol")["verdict"] == "UNKNOWN"
+
+def test_external_name_resolution_is_returned_as_a_separate_match(client, monkeypatch):
+    monkeypatch.setattr(
+        "app.engine.lookup",
+        lambda _name: SimpleNamespace(
+            id="rxnorm-external", name="external medicine", ingredients=["fluorouracil"], external=True
+        ),
+    )
+    result = client.post(
+        "/api/check",
+        json={
+            "primary": "External Medicine",
+            "co_medications": ["Paracetamol"],
+            "patient": {"age_group": "adult"},
+        },
+    ).json()
+    assert result["external_matches"] == [{
+        "input": "External Medicine",
+        "name": "external medicine",
+        "ingredients": ["fluorouracil"],
+    }]
+
+def test_search_lists_product_matches_before_name_only_lookup(client, monkeypatch):
+    monkeypatch.setattr(
+        "app.engine.lookup",
+        lambda _name: SimpleNamespace(
+            id="rxnorm-fluoroplex", name="fluoroplex", ingredients=["fluorouracil"], external=True
+        ),
+    )
+    matches = client.get("/api/drugs/search", params={"q": "Fluoroplex"}).json()
+    assert matches[0]["id"] == "rxnorm-92752"
+    assert matches[-1]["match_type"] == "name_only"
