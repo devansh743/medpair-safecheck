@@ -9,7 +9,7 @@ from .db import Ingredient, Product, engine
 from .seed import VERSION, seed
 
 class Profile(BaseModel):
-    age_group: Literal["infant","child","adult","elderly"]
+    age: int = Field(ge=1, le=100)
     pregnancy: Literal["none","t1","t2","t3","unsure"] = "none"
     breastfeeding: bool = False
     kidney_caution: bool = False
@@ -27,7 +27,11 @@ def cached(body: str):
 
 @asynccontextmanager
 async def lifespan(_):
-    seed(); cached.cache_clear(); yield
+    seed()
+    rules.clear_product_index()
+    rules.product_index()
+    cached.cache_clear()
+    yield
 
 app = FastAPI(title="MedPair SafeCheck", lifespan=lifespan)
 
@@ -35,7 +39,10 @@ app = FastAPI(title="MedPair SafeCheck", lifespan=lifespan)
 def health(): return dict(status="ok",dataset_version=VERSION,clinically_reviewed=False)
 
 @app.get("/api/drugs/search")
-def drug_search(q: str = Query(min_length=2,max_length=2500)): return rules.search(q)
+def drug_search(
+    q: str = Query(min_length=2,max_length=2500),
+    include_external: bool = True,
+): return rules.search(q, include_external=include_external)
 
 @app.get("/api/drugs/{drug_id}")
 def drug(drug_id: str):

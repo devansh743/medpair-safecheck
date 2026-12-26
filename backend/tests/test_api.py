@@ -8,7 +8,7 @@ def client():
     with TestClient(app) as c: yield c
 
 def run(c,a,b,**p):
-    return c.post("/api/check",json=dict(primary=a,co_medications=[b],patient={"age_group":"adult",**p})).json()
+    return c.post("/api/check",json=dict(primary=a,co_medications=[b],patient={"age":30,**p})).json()
 
 @pytest.mark.parametrize("a,b,p,verdict",[
     ("Crocin","Brufen",{},"SAFE"),
@@ -71,7 +71,7 @@ def test_external_name_resolution_is_returned_as_a_separate_match(client, monkey
         json={
             "primary": "External Medicine",
             "co_medications": ["Paracetamol"],
-            "patient": {"age_group": "adult"},
+            "patient": {"age": 30},
         },
     ).json()
     assert result["external_matches"] == [{
@@ -90,3 +90,38 @@ def test_search_lists_product_matches_before_name_only_lookup(client, monkeypatc
     matches = client.get("/api/drugs/search", params={"q": "Fluoroplex"}).json()
     assert matches[0]["id"] == "rxnorm-92752"
     assert matches[-1]["match_type"] == "name_only"
+
+def test_autocomplete_can_skip_external_name_lookup(client, monkeypatch):
+    def unexpected_lookup(_name):
+        pytest.fail("Autocomplete should only search the local catalog")
+
+    monkeypatch.setattr("app.engine.lookup", unexpected_lookup)
+    matches = client.get(
+        "/api/drugs/search",
+        params={"q": "para", "include_external": "false"},
+    ).json()
+    assert matches[0]["name"] == "Paracetamol"
+
+@pytest.mark.parametrize("age,expected_group",[
+    (1,"infant"),(2,"child"),(12,"child"),(13,"adult"),
+    (64,"adult"),(65,"elderly"),(100,"elderly"),
+])
+def test_exact_age_uses_the_matching_dataset_range(client,age,expected_group):
+    result = run(client,"Paracetamol","Ibuprofen",age=age)
+    assert result["patient"][0]["group"] == "age"
+    assert result["patient"][0]["age"] == age
+    assert result["patient"][0]["status"] == {
+        "infant":"CAUTION","child":"CAUTION","adult":"SAFE","elderly":"CAUTION",
+    }[expected_group]
+
+@pytest.mark.parametrize("age",[0,101])
+def test_age_outside_dropdown_range_is_rejected(client,age):
+    response = client.post(
+        "/api/check",
+        json={
+            "primary":"Paracetamol",
+            "co_medications":["Ibuprofen"],
+            "patient":{"age":age},
+        },
+    )
+    assert response.status_code == 422

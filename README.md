@@ -25,10 +25,10 @@
 | **Combination checks** | Compare a primary medicine with one or more co-medications. |
 | **Interaction signals** | Review starter-dataset severity, duplicate ingredients, and same-class flags. |
 | **Timing and food notes** | See spacing windows and food guidance when the dataset provides them. |
-| **Patient context** | View dataset flags for age group, pregnancy, breastfeeding, kidney, and liver cautions. |
+| **Patient context** | View dataset flags for age, pregnancy, breastfeeding, kidney, and liver cautions. |
 | **Uncertain matches** | Unrecognized or externally resolved names are not treated as confirmed safe. |
 
-The rule engine is deterministic. The catalog includes a U.S. RxNorm Prescribable Content snapshot and uses the RxNorm API only as an optional name-lookup fallback; neither source provides interaction or patient-safety rules.
+The rule engine is deterministic. Medicine suggestions search the bundled local catalog, including a U.S. RxNorm snapshot, for responsiveness; an unresolved name may use the RxNorm API as an optional name-lookup fallback when a combination is checked. Neither source provides interaction or patient-safety rules.
 
 ## How it fits together
 
@@ -82,6 +82,8 @@ With the backend running, open **[API documentation](http://127.0.0.1:8000/docs)
 | `GET` | `/api/drugs/{drug_id}` | Get catalog details |
 | `POST` | `/api/check` | Check a medicine combination |
 
+The check accepts an age from 1 to 100 years. Available age flags use broad ranges: age 1, ages 2–12, ages 13–64, and ages 65–100. These flags are not age-specific dosing guidance.
+
 Example `POST /api/check` body:
 
 ```json
@@ -89,7 +91,7 @@ Example `POST /api/check` body:
   "primary": "Thyronorm",
   "co_medications": ["Tums"],
   "patient": {
-    "age_group": "adult",
+    "age": 30,
     "pregnancy": "none",
     "breastfeeding": false,
     "kidney_caution": false,

@@ -13,24 +13,18 @@ const LEVEL = {
 
 const RESULT_COPY = {
   SAFE: "No caution or avoid flag was found in this limited dataset. This does not confirm that the combination is safe.",
-  CAUTION: "The dataset returned one or more caution flags. Review the findings with a pharmacist or clinician.",
-  AVOID: "The dataset returned an avoid flag. Review the findings with a pharmacist or clinician; do not use this prototype to make treatment decisions.",
-  UNKNOWN: "The available data cannot confirm this combination. Review the unknown findings with a pharmacist or clinician.",
+  CAUTION: "The prototype data includes one or more caution flags. Review the findings with a pharmacist or clinician.",
+  AVOID: "The prototype data includes an avoid flag. Review the findings with a pharmacist or clinician; do not use this prototype to make treatment decisions.",
+  UNKNOWN: "The available prototype data cannot confirm this combination. Review the findings with a pharmacist or clinician.",
 };
 
 const GROUP = {
-  infant: "Infant",
-  child: "Child",
-  adult: "Adult",
-  elderly: "Older adult",
   t1: "Pregnancy, first trimester",
   t2: "Pregnancy, second trimester",
   t3: "Pregnancy, third trimester",
   lactation: "Breastfeeding",
   kidney: "Kidney caution",
   liver: "Liver caution",
-  infants: "Infants",
-  children: "Children",
   pregnant: "Pregnant women",
   breastfeeding: "Breastfeeding",
 };
@@ -79,7 +73,7 @@ function DrugInput({ label, value, onChange, onRemove, required = false }) {
     const controller = new AbortController();
     const timer = setTimeout(() => {
       setSearchState("loading");
-      fetch(`/api/drugs/search?q=${encodeURIComponent(query)}`, { signal: controller.signal })
+      fetch(`/api/drugs/search?q=${encodeURIComponent(query)}&include_external=false`, { signal: controller.signal })
         .then((response) => {
           if (!response.ok) throw new Error("Medicine search failed");
           return response.json();
@@ -222,7 +216,7 @@ function DrugInput({ label, value, onChange, onRemove, required = false }) {
           <p className="search-feedback" role="status"><Loader2 aria-hidden="true" size={15} /> Searching the medicine catalog…</p>
         )}
         {open && searchState === "empty" && (
-          <p className="search-feedback" role="status">No catalog matches found. Check the spelling or try the generic name.</p>
+          <p className="search-feedback" role="status">No catalog matches. You can enter the name and continue; an optional name lookup will run when you check the combination.</p>
         )}
         {open && searchState === "error" && (
           <p className="search-feedback search-feedback-error" role="alert">
@@ -286,11 +280,8 @@ function Timeline({ rule }) {
 function Result({ data }) {
   const [label, Icon, style] = LEVEL[data.verdict] || LEVEL.UNKNOWN;
   const groups = [
-    ["infants", "Infants"],
-    ["children", "Children"],
     ["pregnant", "Pregnancy"],
     ["breastfeeding", "Breastfeeding"],
-    ["elderly", "Older adults"],
   ];
 
   return (
@@ -356,8 +347,8 @@ function Result({ data }) {
         <section className="result-section">
           <SectionTitle
             icon={TriangleAlert}
-            title="Duplicate and class findings"
-            description="Review these flags with a pharmacist or clinician."
+            title="Repeated ingredients and medicine classes"
+            description="Different products can contain the same ingredient. Review these flags with a pharmacist or clinician."
           />
           <div className="finding-list">
             {data.duplicates.map((d, i) => (
@@ -394,8 +385,8 @@ function Result({ data }) {
         <section className="result-section">
           <SectionTitle
             icon={Pill}
-            title="Medicine pair details"
-            description="Each pair is shown with its dataset rating and source, when available."
+            title="Medicine-pair data"
+            description="An unknown result means this pair is missing from the prototype dataset; it does not mean the combination is safe."
           />
           <div className="interaction-list">
             {data.interactions.map((r) => (
@@ -426,13 +417,13 @@ function Result({ data }) {
       <section className="result-section">
         <SectionTitle
           icon={Users}
-          title="Patient context"
-          description="Dataset flags only; these are not an individual risk assessment."
+          title="Selected patient context"
+          description="Flags for the selected age and details entered; these are not personalized safety advice."
         />
         <div className="status-list">
           {data.patient.map((p) => (
             <div className="status-row" key={p.group}>
-              <span>{GROUP[p.group] || p.group}</span>
+              <span>{p.group === "age" ? `Age: ${p.age} ${p.age === 1 ? "year" : "years"}` : GROUP[p.group] || p.group}</span>
               <Badge level={p.status} />
             </div>
           ))}
@@ -442,8 +433,8 @@ function Result({ data }) {
       <section className="result-section">
         <SectionTitle
           icon={Users}
-          title="Population-level dataset flags"
-          description="Group-level flags only; these are not individualized recommendations."
+          title="Reference flags for pregnancy and breastfeeding"
+          description="Shown for context only; these do not describe the selected patient."
         />
         <div className="status-list">
           {groups.map(([key, title]) => (
@@ -492,7 +483,7 @@ export default function App() {
   const [primary, setPrimary] = useState("");
   const [others, setOthers] = useState([{ id: 1, name: "" }]);
   const [patient, setPatient] = useState({
-    age_group: "adult",
+    age: 30,
     pregnancy: "none",
     breastfeeding: false,
     kidney_caution: false,
@@ -580,28 +571,25 @@ export default function App() {
 
             <fieldset className="context-fieldset">
               <legend>Patient context <span>Optional</span></legend>
-              <p className="field-help">Select any relevant details to display the corresponding prototype dataset flags. This is not an individual risk assessment.</p>
+              <p className="field-help">Select the patient's age and any relevant details to include matching dataset flags. This does not determine whether a medicine or dose is appropriate.</p>
 
-              <fieldset className="context-control age-context">
-                <legend>Age group</legend>
-                <div className="age-options">
-                  {["infant", "child", "adult", "elderly"].map((age) => (
-                    <label
-                      key={age}
-                      className={`age-option ${patient.age_group === age ? "is-selected" : ""}`}
-                    >
-                      <input
-                        type="radio"
-                        name="age-group"
-                        value={age}
-                        checked={patient.age_group === age}
-                        onChange={() => set("age_group", age)}
-                      />
-                      <span>{GROUP[age]}</span>
-                    </label>
+              <div className="context-control">
+                <label className="field-label" htmlFor="patient-age">Age (years)</label>
+                <select
+                  id="patient-age"
+                  className="field"
+                  value={patient.age}
+                  aria-describedby="patient-age-help"
+                  onChange={(event) => set("age", Number(event.target.value))}
+                >
+                  {Array.from({ length: 100 }, (_, index) => index + 1).map((age) => (
+                    <option key={age} value={age}>{age} {age === 1 ? "year" : "years"}</option>
                   ))}
-                </div>
-              </fieldset>
+                </select>
+                <p className="field-help" id="patient-age-help">
+                  Age flags use broad data ranges (1, 2–12, 13–64, 65–100 years); they do not provide age-specific dosing advice.
+                </p>
+              </div>
 
               <div className="context-control">
                 <label className="field-label" htmlFor="pregnancy">Pregnancy status</label>
