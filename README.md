@@ -69,6 +69,7 @@ npm run dev
 ```
 
 Open the local address printed by Vite (usually `http://localhost:5173`). The development server forwards `/api` requests to the backend at `http://127.0.0.1:8000`.
+For a Vercel deployment with `frontend/` as its project root, [`frontend/vercel.json`](frontend/vercel.json) forwards `/api/*` requests to the Render backend. The backend root URL is not a web page; use `/api/health` to check its status.
 
 ### 3. Explore the API
 
